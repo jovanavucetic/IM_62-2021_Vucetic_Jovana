@@ -12,6 +12,8 @@ public class DrawingApp extends JFrame {
 
     private static final long serialVersionUID = 1L;
 
+    
+    
     // UI
     private final PnlDrawing pnlDrawing = new PnlDrawing();
 
