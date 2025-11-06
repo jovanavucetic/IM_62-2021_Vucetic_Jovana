@@ -1,6 +1,10 @@
 package stacksort;
 
-public class AddShapeCommand implements Command {
+import java.io.Serializable;
+
+/** Dodavanje oblika u panel, sa undo/redo. */
+public class AddShapeCommand implements Command, Serializable {
+    private static final long serialVersionUID = 1L;
 
     private final PnlDrawing panel;
     private final Shape shape;
@@ -13,25 +17,20 @@ public class AddShapeCommand implements Command {
 
     @Override
     public void execute() {
-        // Dodaj oblik u panel
-        panel.getShapes().add(shape);
-        executed = true;
-
-        // Osveži prikaz i stanje Undo/Redo
+        if (!executed) {
+            panel.getShapes().add(shape);
+            executed = true;
+        }
         panel.repaint();
         panel.fireUndoRedoChanged();
     }
 
     @Override
     public void undo() {
-        // Vrati stanje – ukloni isti oblik
         if (executed) {
             panel.getShapes().remove(shape);
-
-            // Osveži prikaz i stanje Undo/Redo
             panel.repaint();
             panel.fireUndoRedoChanged();
         }
     }
 }
-

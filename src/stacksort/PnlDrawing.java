@@ -4,74 +4,62 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.Line2D;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.List;
 
-/**
- * Panel za crtanje i selekciju oblika.
- * Drži listu oblika, undo/redo stekove i komande.
- */
 public class PnlDrawing extends JPanel {
 
-    // ===== Alati za crtanje/selekciju =====
     public enum Tool { SELECT, POINT, LINE, RECT, CIRCLE, DONUT }
 
     private Tool tool = Tool.SELECT;
-
-    // ===== Model =====
     private final java.util.List<Shape> shapes = new ArrayList<>();
     private Shape currentSelection;
 
-    // za Line alat: prvi klik
+    // za Line: pamtimo prvi klik
     private PointShape lineP1;
 
-    // Undo/Redo
+    // undo/redo
     private final Deque<Command> undoStack = new ArrayDeque<>();
     private final Deque<Command> redoStack = new ArrayDeque<>();
-
-    // callback kad se promeni stanje undo/redo
     private Runnable onUndoRedoStateChanged;
+
+    // boja i debljina za HIGHLIGHT
+    private static final Color SEL_COLOR = new Color(0, 102, 255); // jarka plava
+    private static final Stroke SEL_STROKE_THICK = new BasicStroke(2.5f);
+    private static final Stroke SEL_STROKE_LINE  = new BasicStroke(3.0f);
 
     public PnlDrawing() {
         setBackground(Color.WHITE);
-
-        MouseAdapter ma = new MouseAdapter() {
-            @Override public void mousePressed(MouseEvent e) {
-                handleClick(e.getX(), e.getY());
-            }
-        };
-        addMouseListener(ma);
+        addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) { handleClick(e.getX(), e.getY()); }
+        });
     }
 
-    /* -------------------- JAVNI API -------------------- */
+    /* ===== API ===== */
+    public void setTool(Tool t) { tool = (t==null?Tool.SELECT:t); if (tool!=Tool.LINE) lineP1=null; repaint(); }
+    public Tool getTool(){ return tool; }
 
-    public void setTool(Tool t) {
-        this.tool = (t == null ? Tool.SELECT : t);
-        if (tool != Tool.LINE) lineP1 = null;
-        repaint();
-    }
-    public Tool getTool() { return tool; }
+    public java.util.List<Shape> getShapes(){ return shapes; }
 
-    public Shape getCurrentSelection() { return currentSelection; }
+    public Shape getCurrentSelection(){ return currentSelection; }
+    public void setCurrentSelection(Shape s){ currentSelection = s; repaint(); fireUndoRedoChanged(); }
 
-    public boolean canUndo() { return !undoStack.isEmpty(); }
-    public boolean canRedo() { return !redoStack.isEmpty(); }
+    public boolean canUndo(){ return !undoStack.isEmpty(); }
+    public boolean canRedo(){ return !redoStack.isEmpty(); }
+    public void setOnUndoRedoStateChanged(Runnable r){ onUndoRedoStateChanged = r; }
+    void fireUndoRedoChanged(){ if (onUndoRedoStateChanged!=null) onUndoRedoStateChanged.run(); }
 
-    public void setOnUndoRedoStateChanged(Runnable r) { this.onUndoRedoStateChanged = r; }
-    void fireUndoRedoChanged() { if (onUndoRedoStateChanged != null) onUndoRedoStateChanged.run(); }
-
-    public void perform(Command cmd) {
-        if (cmd == null) return;
+    public void perform(Command cmd){
+        if (cmd==null) return;
         cmd.execute();
         undoStack.push(cmd);
         redoStack.clear();
         repaint();
         fireUndoRedoChanged();
     }
-
-    public void undo() {
+    public void undo(){
         if (undoStack.isEmpty()) return;
         Command c = undoStack.pop();
         c.undo();
@@ -79,8 +67,7 @@ public class PnlDrawing extends JPanel {
         repaint();
         fireUndoRedoChanged();
     }
-
-    public void redo() {
+    public void redo(){
         if (redoStack.isEmpty()) return;
         Command c = redoStack.pop();
         c.execute();
@@ -88,59 +75,72 @@ public class PnlDrawing extends JPanel {
         repaint();
         fireUndoRedoChanged();
     }
-
-    public void clearAll() {
-        shapes.clear();
-        currentSelection = null;
-        lineP1 = null;
-        undoStack.clear();
-        redoStack.clear();
-        repaint();
-        fireUndoRedoChanged();
+    public void clearAll(){
+        shapes.clear(); currentSelection=null; lineP1=null;
+        undoStack.clear(); redoStack.clear();
+        repaint(); fireUndoRedoChanged();
     }
 
-    public List<Shape> getShapes() { return shapes; }
-
-    public int deleteDirect(Shape s) {
+    // direktno za komande
+    public int deleteDirect(Shape s){
         int idx = shapes.indexOf(s);
-        if (idx >= 0) {
+        if (idx>=0){
             shapes.remove(idx);
-            if (currentSelection == s) currentSelection = null;
+            if (currentSelection==s) currentSelection=null;
         }
         repaint();
         return idx;
     }
-
-    public void insertDirect(int index, Shape s) {
-        if (index < 0 || index > shapes.size()) shapes.add(s);
+    public void insertDirect(int index, Shape s){
+        if (index<0 || index>shapes.size()) shapes.add(s);
         else shapes.add(index, s);
         repaint();
     }
 
-    /* -------------------- UI – crtanje & selekcija -------------------- */
-
+    /* ===== Crtanje ===== */
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
 
+        // 1) oblici
         for (Shape s : shapes) s.paint(g);
 
+        // 2) highlight selektovanog – jasno obojena kontura preko oblika
         if (currentSelection != null) {
             Graphics2D g2 = (Graphics2D) g.create();
-            try {
-                g2.setXORMode(Color.WHITE);
-                g2.setColor(Color.BLACK);
-                currentSelection.paint(g2);
-            } finally {
-                g2.dispose();
+            g2.setColor(SEL_COLOR);
+
+            if (currentSelection instanceof LineShape l) {
+                g2.setStroke(SEL_STROKE_LINE);
+                g2.drawLine(l.getX1(), l.getY1(), l.getX2(), l.getY2());
+            } else if (currentSelection instanceof RectangleShape r) {
+                g2.setStroke(SEL_STROKE_THICK);
+                g2.drawRect(r.getX(), r.getY(), r.getWidth(), r.getHeight());
+            } else if (currentSelection instanceof CircleShape c) {
+                int d = c.getRadius()*2;
+                g2.setStroke(SEL_STROKE_THICK);
+                g2.drawOval(c.getX()-c.getRadius(), c.getY()-c.getRadius(), d, d);
+            } else if (currentSelection instanceof DonutShape d) {
+                g2.setStroke(SEL_STROKE_THICK);
+                // spoljašnji krug
+                int R = d.getOuterR();
+                g2.drawOval(d.getX()-R, d.getY()-R, R*2, R*2);
+                // unutrašnji krug
+                int r = d.getInnerR();
+                g2.drawOval(d.getX()-r, d.getY()-r, r*2, r*2);
+            } else if (currentSelection instanceof PointShape p) {
+                g2.setStroke(SEL_STROKE_LINE);
+                g2.drawLine(p.getX()-4, p.getY(), p.getX()+4, p.getY());
+                g2.drawLine(p.getX(), p.getY()-4, p.getX(), p.getY()+4);
             }
+            g2.dispose();
         }
     }
 
     private void handleClick(int x, int y) {
         switch (tool) {
             case SELECT -> doSelect(x, y);
-            case POINT  -> perform(new AddShapeCommand(this, new PointShape(x, y)));
+            case POINT  -> addPointFromDialog(x, y);
             case LINE   -> handleLineClick(x, y);
             case RECT   -> addRectangleFromDialog(x, y);
             case CIRCLE -> addCircleFromDialog(x, y);
@@ -150,84 +150,64 @@ public class PnlDrawing extends JPanel {
 
     private void doSelect(int x, int y) {
         Shape hit = null;
-        for (int i = shapes.size() - 1; i >= 0; i--) {
+        for (int i = shapes.size()-1; i>=0; i--) {
             Shape s = shapes.get(i);
             if (hit(s, x, y)) { hit = s; break; }
         }
-        currentSelection = hit; // null ako je klik na prazno
-        repaint();
-        fireUndoRedoChanged();
+        setCurrentSelection(hit);
     }
 
-    /** Provera da li (x,y) "pogađa" oblik s. */
+    /** precizan hit-test sa malom tolerancijom za Line */
     private boolean hit(Shape s, int x, int y) {
-        // Point ~ mali krug/kvadrat oko tačke
         if (s instanceof PointShape p) {
-            int dx = x - p.getX(), dy = y - p.getY();
-            return dx*dx + dy*dy <= 16; // r≈4px
+            int dx=x-p.getX(), dy=y-p.getY(); return dx*dx+dy*dy <= 16;
         }
-        // Line – distanca do duži
         if (s instanceof LineShape l) {
-            return distancePointToSegmentSq(
-                    x, y, l.getX(), l.getY(), l.getX2(), l.getY2()) <= 9.0; // r≈3px
+            Line2D ln = new Line2D.Double(l.getX1(), l.getY1(), l.getX2(), l.getY2());
+            return ln.ptSegDist(x, y) <= 3.0; // usko, da ne izgleda kao “veliki pravougaonik”
         }
-        // Rectangle – contains
         if (s instanceof RectangleShape r) {
-            return x >= r.getX() && x <= r.getX() + r.getWidth()
-                && y >= r.getY() && y <= r.getY() + r.getHeight();
+            return x>=r.getX() && x<=r.getX()+r.getWidth()
+                && y>=r.getY() && y<=r.getY()+r.getHeight();
         }
-        // Circle – centar + poluprečnik
         if (s instanceof CircleShape c) {
-            int dx = x - c.getX(), dy = y - c.getY();
-            int rr = c.getRadius(); return dx*dx + dy*dy <= rr*rr;
+            int dx=x-c.getX(), dy=y-c.getY();
+            return dx*dx + dy*dy <= c.getRadius()*c.getRadius();
         }
-        // Donut – koristimo bounding box (spoljašnji krug) da izbegnemo oslanjanje
-        // na ime gettera (getRadius/getOuterRadius...). Ovo radi za selekciju.
         if (s instanceof DonutShape d) {
-            Rectangle b = d.getBounds();               // očekujemo da klasa ima getBounds()
-            int cx = b.x + b.width/2;
-            int cy = b.y + b.height/2;
-            int r  = Math.max(b.width, b.height)/2;    // spoljašnji poluprečnik
-            int dx = x - cx, dy = y - cy;
-            return dx*dx + dy*dy <= r*r;
+            int dx = x-d.getX(), dy = y-d.getY();
+            int rr = dx*dx + dy*dy;
+            int R = d.getOuterR(), r = d.getInnerR();
+            return rr<=R*R && rr>=r*r;
         }
         return false;
     }
 
-    private static double distancePointToSegmentSq(double px, double py,
-                                                   double x1, double y1,
-                                                   double x2, double y2) {
-        double vx = x2 - x1, vy = y2 - y1;
-        double wx = px - x1, wy = py - y1;
-        double c1 = wx*vx + wy*vy;
-        if (c1 <= 0) return wx*wx + wy*wy;
-        double c2 = vx*vx + vy*vy;
-        if (c2 <= c1) {
-            double dx = px - x2, dy = py - y2;
-            return dx*dx + dy*dy;
-        }
-        double b = c1 / c2;
-        double bx = x1 + b*vx, by = y1 + b*vy;
-        double dx = px - bx, dy = py - by;
-        return dx*dx + dy*dy;
+    /* ===== Dodavanje preko dijaloga ===== */
+
+    private void addPointFromDialog(int x, int y) {
+        Frame owner = (Frame) SwingUtilities.getWindowAncestor(this);
+        DlgPoint dlg = new DlgPoint(owner, new PointShape(x,y), true);
+        dlg.setVisible(true);
+        if (!dlg.isConfirmed()) return;
+        perform(new AddShapeCommand(this, dlg.getPoint()));
     }
 
+    /** LINE: dva klika; posle drugog – dijalog (X,Y prvog kraja + boja). */
     private void handleLineClick(int x, int y) {
-        if (lineP1 == null) {
-            lineP1 = new PointShape(x, y);
-        } else {
-            LineShape ln = new LineShape(lineP1.getX(), lineP1.getY(), x, y);
-            lineP1 = null;
-            perform(new AddShapeCommand(this, ln));
-        }
+        if (lineP1 == null) { lineP1 = new PointShape(x,y); repaint(); return; }
+        Frame owner = (Frame) SwingUtilities.getWindowAncestor(this);
+        DlgLine dlg = new DlgLine(owner, lineP1.getX(), lineP1.getY(), x, y);
+        dlg.setVisible(true);
+        lineP1 = null;
+        if (!dlg.isConfirmed()) return;
+        perform(new AddShapeCommand(this, dlg.getLine()));
     }
-
-    /* -------------------- Dijalozi (prosleđujemo owner) -------------------- */
 
     private void addRectangleFromDialog(int x, int y) {
         RectangleShape draft = new RectangleShape(x, y, 80, 50);
-        Frame owner = (Frame) SwingUtilities.getWindowAncestor(this);
-        DlgRectangle dlg = new DlgRectangle(owner, draft);
+        Frame ow = (Frame) SwingUtilities.getWindowAncestor(this);
+        DlgRectangle dlg = new DlgRectangle(ow, draft);
         dlg.setVisible(true);
         if (!dlg.isConfirmed()) return;
         perform(new AddShapeCommand(this, dlg.getRect()));
@@ -235,8 +215,8 @@ public class PnlDrawing extends JPanel {
 
     private void addCircleFromDialog(int x, int y) {
         CircleShape draft = new CircleShape(x, y, 40);
-        Frame owner = (Frame) SwingUtilities.getWindowAncestor(this);
-        DlgCircle dlg = new DlgCircle(owner, draft);
+        Frame ow = (Frame) SwingUtilities.getWindowAncestor(this);
+        DlgCircle dlg = new DlgCircle(ow, draft);
         dlg.setVisible(true);
         if (!dlg.isConfirmed()) return;
         perform(new AddShapeCommand(this, dlg.getCircle()));
@@ -244,8 +224,8 @@ public class PnlDrawing extends JPanel {
 
     private void addDonutFromDialog(int x, int y) {
         DonutShape draft = new DonutShape(x, y, 60, 25);
-        Frame owner = (Frame) SwingUtilities.getWindowAncestor(this);
-        DlgDonut dlg = new DlgDonut(owner, draft);
+        Frame ow = (Frame) SwingUtilities.getWindowAncestor(this);
+        DlgDonut dlg = new DlgDonut(ow, draft);
         dlg.setVisible(true);
         if (!dlg.isConfirmed()) return;
         perform(new AddShapeCommand(this, dlg.getDonut()));

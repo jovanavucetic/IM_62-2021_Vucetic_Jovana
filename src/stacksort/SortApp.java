@@ -13,7 +13,7 @@ public class SortApp extends JFrame {
     private final JList<Circle> lstCircles = new JList<>(circleListModel);
 
     public SortApp() {
-        // ✅ Dodato ime, prezime i indeks u title
+        //  Dodato ime, prezime i indeks u title
         super("Vucetic Jovana IM62/2021 - Sort App");
 
         JButton btnAdd = new JButton("Add Circle");
@@ -59,49 +59,14 @@ public class SortApp extends JFrame {
         setLocationRelativeTo(null);
     }
 
-    /** Pokušava više poznatih potpisa konstruktora da bi napravio Circle. */
-    private Circle createCircle(int r) {
-        try {
-            Class<?> cls = Circle.class;
+ 
+ private Circle createCircle(int r) {
+     
+     return new Circle(0, 0, r);
 
-            // 1) Circle(int radius)
-            try {
-                Constructor<?> k = cls.getConstructor(int.class);
-                return (Circle) k.newInstance(r);
-            } catch (NoSuchMethodException ignore) {}
+     
+ }
 
-            // 2) Circle(int x, int y, int radius)
-            try {
-                Constructor<?> k = cls.getConstructor(int.class, int.class, int.class);
-                return (Circle) k.newInstance(0, 0, r);
-            } catch (NoSuchMethodException ignore) {}
-
-            // 3) Circle(double radius)
-            try {
-                Constructor<?> k = cls.getConstructor(double.class);
-                return (Circle) k.newInstance((double) r);
-            } catch (NoSuchMethodException ignore) {}
-
-            // 4) Circle() + setRadius(int)
-            try {
-                Constructor<?> k = cls.getConstructor();
-                Object obj = k.newInstance();
-                try {
-                    Method m = cls.getMethod("setRadius", int.class);
-                    m.invoke(obj, r);
-                } catch (NoSuchMethodException noSetter) {
-                    throw new RuntimeException("Circle class has no usable constructor nor setRadius(int).");
-                }
-                return (Circle) obj;
-            } catch (NoSuchMethodException ignore) {}
-
-            throw new RuntimeException("Cannot construct Circle: no supported constructor found.");
-        } catch (RuntimeException re) {
-            throw re;
-        } catch (Exception ex) {
-            throw new RuntimeException("Failed to construct Circle: " + ex.getMessage(), ex);
-        }
-    }
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> new SortApp().setVisible(true));

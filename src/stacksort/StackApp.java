@@ -57,42 +57,7 @@ public class StackApp extends JFrame {
     }
 
     private Circle createCircle(int r) {
-        try {
-            Class<?> cls = Circle.class;
-
-            try {
-                Constructor<?> k = cls.getConstructor(int.class);
-                return (Circle) k.newInstance(r);
-            } catch (NoSuchMethodException ignore) {}
-
-            try {
-                Constructor<?> k = cls.getConstructor(int.class, int.class, int.class);
-                return (Circle) k.newInstance(0, 0, r);
-            } catch (NoSuchMethodException ignore) {}
-
-            try {
-                Constructor<?> k = cls.getConstructor(double.class);
-                return (Circle) k.newInstance((double) r);
-            } catch (NoSuchMethodException ignore) {}
-
-            try {
-                Constructor<?> k = cls.getConstructor();
-                Object obj = k.newInstance();
-                try {
-                    Method m = cls.getMethod("setRadius", int.class);
-                    m.invoke(obj, r);
-                } catch (NoSuchMethodException noSetter) {
-                    throw new RuntimeException("Circle class has no usable constructor nor setRadius(int).");
-                }
-                return (Circle) obj;
-            } catch (NoSuchMethodException ignore) {}
-
-            throw new RuntimeException("Cannot construct Circle: no supported constructor found.");
-        } catch (RuntimeException re) {
-            throw re;
-        } catch (Exception ex) {
-            throw new RuntimeException("Failed to construct Circle: " + ex.getMessage(), ex);
-        }
+        return new Circle(0, 0, r);
     }
 
     public static void main(String[] args) {
